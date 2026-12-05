@@ -1,0 +1,1 @@
+You ended the previous turn without implementing the task (no or almost no changes in the worktree). Do not plan or ask for confirmation: implement the brief now, end to end, run the checks, and fix failures. Start by running `git status` to see what exists. When done, print the concise summary the brief asked for.
