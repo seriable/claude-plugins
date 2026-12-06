@@ -115,3 +115,33 @@ cmp "$TEST_TMP/user-settings" "$user_config"
 if grep -q '^CL_REVIEWERS=' "$config"; then exit 1; fi
 cl config unset reviewers
 if grep -q '^CL_REVIEWERS=' "$user_config"; then exit 1; fi
+
+# review_rounds：默认 2，只接受 1–9，项目层覆盖用户层
+output="$(cl config)"
+assert_contains "$output" 'review_rounds = 2'
+for bad in 0 10 x ''; do
+  if cl config set review_rounds "$bad" 2>/dev/null; then echo "review_rounds 接受了 $bad" >&2; exit 1; fi
+done
+cl config set review_rounds 3
+cl config set review_rounds 1 --project
+output="$(cl config)"
+assert_contains "$output" 'review_rounds = 1'
+grep -q "^CL_REVIEW_ROUNDS='3'" "$user_config"
+cl config unset review_rounds --project
+assert_contains "$(cl config)" 'review_rounds = 3'
+cl config unset review_rounds
+assert_contains "$(cl config)" 'review_rounds = 2'
+
+# 环境变量覆盖与本机配置来源
+cl config set review_rounds 3 --project
+printf "CL_REVIEW_ROUNDS='5'\n" >>"$(dirname "$config")/local.env"
+output="$(cl config)"
+assert_contains "$output" 'review_rounds = 5'
+assert_contains "$output" '本机'
+output="$(CODEX_LEAD_REVIEW_ROUNDS=1 cl config)"
+assert_contains "$output" 'review_rounds = 1'
+assert_contains "$output" '环境变量 CODEX_LEAD_REVIEW_ROUNDS'
+grep -v '^CL_REVIEW_ROUNDS=' "$(dirname "$config")/local.env" >"$TEST_TMP/local.env" || true
+mv "$TEST_TMP/local.env" "$(dirname "$config")/local.env"
+assert_contains "$(cl config)" 'review_rounds = 3'
+cl config unset review_rounds --project

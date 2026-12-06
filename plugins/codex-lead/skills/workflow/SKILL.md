@@ -34,7 +34,7 @@ description: 主控 + Codex 的完整工程流程，适用于任何 git 项目�
 | `/codex-lead:resume [<阶段>]` | 从断点继续 |
 | `/codex-lead:accept <功能或阶段>` | P7：验收 |
 | `/codex-lead:status` | 只汇报进度 |
-| `/codex-lead:config` | 设置：`reviewers`（每轮并行的 Claude 审查员数，默认 1）、`review_lang` |
+| `/codex-lead:config` | 设置：`reviewers`（每轮并行的 Claude 审查员数，默认 1）、`review_lang`、`review_rounds`（完整返修的轮数，默认 2） |
 | `/codex-lead:setup` / `:init` | 每台电脑 / 每个项目一次 |
 
 设置分层（后者覆盖前者）：内置默认 → 用户设置 `~/.codex-lead/settings.env` → 项目 `config.env` → `local.env` → 环境变量。开工前运行 `bash <skill>/scripts/config.sh` 看当前值。
@@ -115,10 +115,19 @@ description: 主控 + Codex 的完整工程流程，适用于任何 git 项目�
 - **1b. Claude 审查员**：读设置 `reviewers`（N）。N ≥ 1 时在**同一条消息里**用 Agent 工具并行启动 N 个 `codex-lead:reviewer`（`run_in_background: true`），每个一个角度：设计与任务说明的符合度（含范围）、并发 / 超时 / 错误处理 / 边界、测试是否真测到行为及固定结果有没有被重新生成、本阶段特有风险。N 大于角度数时按模块细分。提示里只写：任务说明路径、设计文档、worktree、**受审快照**（本轮 `reviewed_commit`）和**比较基线**（首轮是阶段分叉点 `git merge-base <基线分支> <reviewed_commit>`；返修轮是上一轮的 `reviewed_commit`），要求它审 `git diff <比较基线> <受审快照>`；还有角度、语言，以及第 3 步里指派给它的 open 争议（只给它自己提出的那些）；**不写主控的判断**。结果存为 `<sd>/reviews/cr<N>-claude-<i>.md`。
 - **1c. 归属预检**：`bash <skill>/scripts/owns-check.sh <stage>`，越界文件作为一条意见进入第 3 步。
 
-**第 2 步：主控自己审查**，不用等。读运行总结、`git status` 和 diff 范围；读核心代码（语义、并发、超时、边界、确定性、错误可见性、测试是否测到行为）；在 worktree 里自己跑测试。
+**第 2 步：主控自己审查**，不用等。读运行总结、`git status` 和 diff 范围；读核心代码（语义、并发、超时、边界、确定性、错误可见性、测试是否测到行为）；在 worktree 里自己跑测试。计划（或任务说明）定了「合入指标」里的快速检查时，每轮都在受审版本上跑一次（真实调用按 project.md 的授权范围），结果和对比基线一起写进 `triage.md` 本轮的开头；快速检查里出现的失败按 observed 处理。快速检查要从 worktree 运行时，跑完前不要续接写代码的会话，以免检查到一半代码变了；结果和产物写到 worktree 之外（例如 `<runs>/<stage>/evals/`），否则 worktree 里多出的文件会让同时进行的审查判定快照已变而作废。
 
-**第 3 步：核实并合并意见。** 所有意见都是线索。先去重（多方提到的同一问题可信度更高），再逐条写进 `<sd>/triage.md`（`templates/triage.md`）：
-- **采纳**：读代码或做实验确认存在。
+**第 3 步：核实并合并意见。** 所有意见都是线索。先去重（多方提到的同一问题可信度更高），再逐条写进 `<sd>/triage.md`（`templates/triage.md`），每条标明触发方式（observed / reachable / constructed，以主控核实的为准，不照抄审查方的标注）：
+- **只拦真问题。** 审查方总能构造出新的边角场景；每轮都去修，阶段就永远收不了尾。进入返修的只有：
+  - 阻断级问题：崩溃、数据丢失、安全；
+  - observed：真实运行、日志、已有测试里已经出现的失败；
+  - reachable 且违背任务说明或用户要求的问题；
+  - 测试被改弱，或因错误原因通过。
+
+  constructed 的一律记为**已知限制**，写进实现笔记，不返修。
+- **收敛**：超过设置 `review_rounds`（默认 2）的轮次，只有阻断级和 observed 的问题进入返修。仍不收敛时停下来重新看方案（往往是代码在猜测本该由模型或用户决定的东西，应当删掉而不是继续打补丁），把情况和建议告诉用户。
+- **以验收指标为准**：离线测试全绿不等于可用。需要真实运行才能验证的阶段，计划时就定好指标和对比基线（例如主分支在同一批用例上的结果）。合入看这些指标：比基线明显更好、没有新的阻断项，就合入，剩下的问题作为后续小项。
+- **采纳**：读代码或做实验确认存在，且符合上面的返修门槛。
 - **驳回**：误报、超出范围或只是风格；写理由。被驳回的 major 意见，或审查方在复核中反驳的，转为争议。
 - **存疑**：无法确认但可能严重的，要求补一个能证明行为的测试。
 
@@ -126,7 +135,7 @@ description: 主控 + Codex 的完整工程流程，适用于任何 git 项目�
 - **分派**：下一轮只把「复核者是它、还没回应过」的 open 争议交给对应的审查方——Codex 的用 `--triage` 传一份只含这些条目的文件；Claude 审查员 i 的写进第 i 个审查员的提示（下一轮 N 变小时，单独为它启动一个只做复核的审查员）。已回应或已关闭的不再传。
 - 复核者回应后仍有分歧，交用户裁决并记下用户原话。后续轮次再报同一问题归到原编号；只有新证据或受审内容实质变化才重开。改了别的阶段负责的文件，要那个阶段的主控同意或用户裁决；「合并不冲突」不够。
 
-所有审查方都没有采纳或存疑的意见、且没有 open 的争议，本轮才算通过。
+所有审查方都没有采纳或存疑的意见、且没有 open 的争议，本轮才算通过。记为已知限制的不影响通过。
 
 **第 4 步：返修。** 用 `templates/review.md` 写合并后的意见（现象、要求的语义、要补的测试），只转核实过的结论，不转审查原文；续接写代码的会话。返修后回到第 1 步，用 `--since` 审新增差异。
 
@@ -138,7 +147,7 @@ bash <skill>/scripts/merge-finish.sh commit "<提交信息>" codex/<stage-slug> 
 bash <skill>/scripts/merge-verify.sh --resume codex/<stage-slug>        # 事务中断后继续
 ```
 
-- **合入前先自查**（不加锁）：没有 pending / included 的补充说明（`addenda.sh list`），`triage.md` 没有 open 争议，本轮审查已通过。
+- **合入前先自查**（不加锁）：没有 pending / included 的补充说明（`addenda.sh list`），`triage.md` 没有 open 争议，本轮审查已通过。计划定了「合入指标」的，还要在待合入的版本上跑完整评测，把结果和基线对比写进 `triage.md`；没达到合入条件就不合入，回到返修或告诉用户。
 - 锁从 `merge-verify.sh` 开始一直持有到 `merge-finish.sh`；其他阶段的合入和全量测试会排队。`--resume`、`commit`、`abort` **一律带上本阶段的分支名**：脚本会拒绝操作别的阶段的事务。遇到「另一个阶段的合入事务正在进行」时，不要去 resume 或 abort 它，用 `--wait <秒>` 排队，或等它结束。**摘要出现阻断项（`needs_delta_review=1`、`blocked=1`）或重跑后仍失败（`rerun_failures>0`；没配 `CL_RERUN` 时看 `first_failures>0`）时，先 `merge-finish.sh abort <本阶段分支>` 释放锁、退出合并状态**，处理完再重新 `merge-verify.sh`；不要占着锁去返修或补审。摘要里 `txn=0` 表示预检就被拦下、没有开始事务，这时不需要 abort，直接处理阻断项。唯一的例外：`rerun_approval=missing`（首次失败、`CL_RERUN` 重跑通过，缺的只是审批）且没有其他阻断项时，保留事务，主控把脚本打印的审批串（`CL_RERUN: approved <候选树> …`，绑定了本次候选版本和两次测试记录）原样写进 `triage.md` 的某一行，旁边写上证据和决定，再 `merge-finish.sh commit`。旧的审批行对新的候选版本无效。
 - 全量测试只保留首次结果；配置了 `CL_RERUN` 时自动重跑一次，摘要给出 `first_failures` 和 `rerun_failures`。**首次失败而重跑通过的，主控要在 `triage.md` 里记录证据和决定才能提交**；不要把单个文件单独重跑通过当作通过。
 - 摘要里的阻断项必须先处理：

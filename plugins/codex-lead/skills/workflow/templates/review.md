@@ -9,4 +9,6 @@ Must fix before merge:
 
 Also: <docs / notes updates>.
 
+Known limitations (record in the notes, do not fix this round): <constructed cases the lead set aside, one line each; omit if none>.
+
 Same rules as before: only modify files inside this worktree, no commits, no real paid model calls, no secret files. Run the tests yourself and fix failures. Print a concise summary.

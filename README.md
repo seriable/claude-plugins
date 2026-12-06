@@ -55,6 +55,7 @@ Claude 当主控，Codex 写代码，双方互相审查的完整开发流程，�
 |---|---|---|
 | `reviewers` | 每轮除 Codex 外并行的 Claude 审查员数（0–8） | 1 |
 | `review_lang` | 审查报告语言 | 简体中文 |
+| `review_rounds` | 完整返修的轮数；之后只修阻断级问题和真实运行中出现的失败，构造出来的边角场景记为已知限制 | 2 |
 
 设置分层：默认值 → `~/.codex-lead/settings.env` → 项目 `.claude/codex-lead/config.env` → `local.env` → 环境变量。
 

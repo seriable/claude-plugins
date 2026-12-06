@@ -13,13 +13,16 @@ Look for, by kind:
 - acceptance: statuses not supported by the cited evidence; "pass" based only on offline evidence when the criterion needs a real run; missing version or environment.
 <DISPUTES>
 
-Only report problems that matter for real use; no style comments. Write in **<LANG>**:
+Only report problems that matter for real use; no style comments. A finding must be either `observed` (the problem already shows in the document, the code or a real run — cite it) or `reachable` (normal use of the product or of this workflow runs into it — say how). Cases that need contrived input or unlikely combinations go under Known limitations instead. Write in **<LANG>**:
 
 ### Findings
-- **[severity: major | minor] <title>** — <section of the document>
+- **[severity: major | minor] [trigger: observed | reachable] <title>** — <section of the document>
   - Problem / Evidence (say whether verified) / Suggested change
 
 If none, write `### Findings` then `None.`
+
+### Known limitations
+Constructed or unlikely cases, one line each, no severity tags. Omit if none.
 
 ### Disputes
 Only if disputes were assigned to you above: one line each, `<编号>: agree` or `<编号>: disagree — <evidence>`. Otherwise omit this section.

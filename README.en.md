@@ -57,6 +57,7 @@ The plugin's prompts, templates and reports are written in Simplified Chinese; s
 |---|---|---|
 | `reviewers` | Claude reviewers per round besides Codex (0–8) | 1 |
 | `review_lang` | Language of review reports | Simplified Chinese |
+| `review_rounds` | Rounds of full rework; after that only blockers and failures seen in real runs get fixed, constructed edge cases are recorded as known limitations | 2 |
 
 Layering: defaults → `~/.codex-lead/settings.env` → project `.claude/codex-lead/config.env` → `local.env` → environment variables.
 

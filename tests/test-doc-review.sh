@@ -21,3 +21,7 @@ assert values["exit"] == "0" and values["kind"] == "requirements", values
 assert values["guard"] == "read-only-ok", values
 assert unquote(values["out"], errors="strict") == expected, values
 ' "$summary" "$expected"
+prompt_file="$TEST_RUNS/docs/$name.prompt.md"
+prompt="$(cat "$prompt_file")"
+assert_contains "$prompt" '[trigger: observed | reachable]'
+assert_contains "$prompt" '### Known limitations'

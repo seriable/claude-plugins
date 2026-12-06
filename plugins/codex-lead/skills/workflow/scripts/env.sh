@@ -6,11 +6,12 @@
 #   2. 用户设置   ~/.codex-lead/settings.env              （本机所有项目共用，/codex-lead:config 修改）
 #   3. 项目配置   <仓库>/.claude/codex-lead/config.env   （随仓库提交）
 #   4. 本机配置   <仓库>/.claude/codex-lead/local.env    （不提交，setup.sh --wt-root 生成）
-#   5. 环境变量   CODEX_LEAD_WT_ROOT、CODEX_LEAD_BROWSER、CODEX_LEAD_REVIEW_LANG 等
+#   5. 环境变量   CODEX_LEAD_WT_ROOT、CODEX_LEAD_BROWSER、CODEX_LEAD_REVIEW_LANG、CODEX_LEAD_REVIEW_ROUNDS 等
 #
 # 流程设置（用户设置或项目配置里都可以写）：
 #   CL_REVIEWERS     每轮审查除 Codex 外并行开几个 Claude 审查员（0 = 只有主控自己审；默认 1）
 #   CL_REVIEW_LANG   审查报告语言（默认 简体中文）
+#   CL_REVIEW_ROUNDS 完整返修的轮数（默认 2）；之后的轮次只修阻断级和真实运行中出现的失败
 #
 # 项目配置可设置的变量（留空 = 跳过该步骤）：
 #   CL_BASE_BRANCH   新分支从哪个分支切出（默认 main / master，按仓库自动判断）
@@ -79,6 +80,7 @@ cl_detect
 # ---- 2. 用户设置 -------------------------------------------------------------
 CL_REVIEWERS=1
 CL_REVIEW_LANG="Chinese (简体中文)"
+CL_REVIEW_ROUNDS=2
 CL_USER_DIR="${CODEX_LEAD_HOME:-$HOME/.codex-lead}"
 if command -v cygpath >/dev/null 2>&1; then CL_USER_DIR="$(cygpath -u "$CL_USER_DIR")"; fi
 CL_USER_SETTINGS="$CL_USER_DIR/settings.env"
@@ -90,6 +92,7 @@ if [ -f "$CL_PROJECT_DIR/config.env" ]; then CL_HAS_PROJECT_CONFIG=1; . "$CL_PRO
 if [ -f "$CL_PROJECT_DIR/local.env" ]; then . "$CL_PROJECT_DIR/local.env"; fi
 
 CL_REVIEW_LANG="${CODEX_LEAD_REVIEW_LANG:-$CL_REVIEW_LANG}"
+CL_REVIEW_ROUNDS="${CODEX_LEAD_REVIEW_ROUNDS:-$CL_REVIEW_ROUNDS}"
 
 # ---- 5. worktree 根目录 ------------------------------------------------------
 # 默认放在主仓库旁边的 <仓库名>-wt（避免与主仓库互相包含）。路径含中文时可设 CODEX_LEAD_WT_ROOT 用纯英文路径。
