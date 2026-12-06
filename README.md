@@ -64,6 +64,10 @@ Claude 当主控，Codex 写代码，双方互相审查的完整开发流程，�
 - Codex 以 `--dangerously-bypass-approvals-and-sandbox` 运行（Windows 沙箱会拦住测试），只在你信任的仓库里使用。审查的只读约束靠提示和前后对比检查，不是强制隔离。
 - 插件不会替你调用任何付费 API；真实付费调用只由主控按你在 `project.md` 里批准的范围执行。
 
+### 费用参考
+
+作者实测：这种分工下 Claude Code 一侧比较省。非常重度使用的一天，Codex 大约花 300 美元，Claude Code 大约 100 美元。实际费用随项目规模、审查员数量和返修轮数变化，仅供参考。
+
 详细说明见 [plugins/codex-lead/README.md](plugins/codex-lead/README.md)，设计见 [docs/design.md](docs/design.md)。
 
 ## 开发

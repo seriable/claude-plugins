@@ -66,6 +66,10 @@ Layering: defaults → `~/.codex-lead/settings.env` → project `.claude/codex-l
 - Codex runs with `--dangerously-bypass-approvals-and-sandbox` (the Windows sandbox blocks test runs). Use it only in repositories you trust. Read-only review is enforced by prompts and before/after checks, not by isolation.
 - The plugin never calls paid APIs on your behalf; real paid calls are made only by the lead within the scope you approve in `project.md`.
 
+### Cost reference
+
+In the author's own use, Claude Code is the cheaper side of this split. On a very heavy day, Codex cost about US$300 and Claude Code about US$100. Actual costs vary with project size, reviewer count and rework rounds; treat these as a rough guide.
+
 ## Development
 
 ```
