@@ -1,12 +1,12 @@
 {
   "name": "seriable-plugins",
   "owner": { "name": "seriable" },
-  "metadata": { "description": "Claude Code plugins: codex-lead (Claude leads, Codex codes and reviews)", "version": "1.2.0" },
+  "metadata": { "description": "Claude Code plugins: codex-lead (Claude leads, Codex codes and reviews)", "version": "1.6.0" },
   "plugins": [
     {
       "name": "codex-lead",
       "description": "主控 + Codex 编码流程：Claude 主控设计、审查、合入，Codex 在独立 worktree 写代码；每轮 Codex 独立审查 + 可设数量的 Claude 并行审查。",
-      "version": "1.2.0",
+      "version": "1.6.0",
       "source": "./plugins/codex-lead"
     }
   ]

@@ -3,7 +3,7 @@ description: 需求 → 设计 → 计划（P1–P3）：主控写文档，Codex
 argument-hint: '<功能名> [需求描述]'
 ---
 
-按 `codex-lead:workflow` skill 的「P1–P3 需求、设计、计划」一节执行（先加载该 skill）。参数：`$ARGUMENTS`（第一个词是功能名，其余是用户对需求的描述）。
+先加载 `codex-lead:workflow` skill，再读它的 `references/planning.md`，按「P1–P3 需求、设计、计划」一节执行。参数：`$ARGUMENTS`（第一个词是功能名，其余是用户对需求的描述）。
 
 要点：
 1. 读 `.claude/codex-lead/project.md`；没有就先提示用户运行 `/codex-lead:init`。

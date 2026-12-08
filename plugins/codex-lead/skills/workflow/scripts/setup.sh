@@ -37,6 +37,7 @@ if [ "$init" -eq 1 ]; then
   if [ -f "$CL_PROJECT_DIR/config.env" ]; then echo "保留现有 config.env"; else
     {
       echo "# codex-lead 项目配置（随仓库提交）。留空 = 跳过该步骤。由 setup.sh --init 按项目自动识别生成（$CL_KIND），请核对。"
+      q CL_ENABLED on
       q CL_BASE_BRANCH "$CL_BASE_BRANCH"
       q CL_INSTALL "$CL_INSTALL"
       q CL_TYPECHECK "$CL_TYPECHECK"

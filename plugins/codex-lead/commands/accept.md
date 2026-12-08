@@ -3,7 +3,7 @@ description: 验收（P7）：逐条记录验收标准的状态和证据，Codex
 argument-hint: '<功能名或阶段名>'
 ---
 
-按 `codex-lead:workflow` skill 的「P7 验收」一节执行（先加载该 skill）。参数：`$ARGUMENTS`。
+先加载 `codex-lead:workflow` skill，再读它的 `references/planning.md` 里「P7 验收」一节，按那一节执行。参数：`$ARGUMENTS`。
 
 要点：
 1. 找到验收标准：功能用 `docs/codex-lead/<功能名>/requirements.md`，结果写 `docs/codex-lead/<功能名>/acceptance.md`（`templates/acceptance.md`）；quick 阶段直接填 `<runs>/<阶段>/brief.md` 末尾的 Acceptance 表，不另建文件。

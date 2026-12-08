@@ -56,55 +56,8 @@ if [[ -n "$stage" ]]; then
   # Git Bash 的 shell PID 与 Windows 原生 PID 不一定相同。
   owner="$$"
   if [[ -r "/proc/$$/winpid" ]]; then owner="$(cat "/proc/$$/winpid")"; fi
-  started="$(cl_state_edit "$stage" "$(cl_native_path "$brief")" "$pre" "$owner" \
-    "$(cl_native_path "$lock_script")" "$full_suite" "$resume" "$name" "$run_lock" <<'PY'
-import socket
-import subprocess
-
-brief, pre, owner, lock_script, full_suite, resume, run_name, run_lock = args
-if state["phase"] == "merging":
-    raise ValueError("阶段正在合入，先完成或撤销合入")
-host = socket.gethostname()
-previous = state["runs"][-1] if state["runs"] else {}
-interrupted = previous and (state["phase"] == "running" or not previous.get("ended")
-                            or previous.get("reason") == "interrupted")
-if interrupted:
-    # 迁移后的阶段可能带有原主机的进程记录。
-    if not previous.get("process_lock") and previous.get("host", host) == host:
-        alive = subprocess.run(["bash", lock_script, "_alive", str(previous["pid"])]).returncode
-        if alive != 1:
-            raise ValueError(f"无法确认上一次运行已结束：PID {previous['pid']}")
-    previous["reason"] = "interrupted"
-
-failed_without_session = previous.get("exit") not in (None, 0) and not previous.get("session")
-if interrupted or failed_without_session:
-    for key in previous.get("addenda", []):
-        if state["addenda"].get(key) == "included":
-            state["addenda"][key] = "pending"
-
-pending = sorted((key for key, status in state["addenda"].items() if status == "pending"), key=int)
-prompt = full_suite + "\n\n" + Path(brief).read_text(encoding="utf-8-sig").rstrip() + "\n"
-for key in pending:
-    content = (directory / "addenda" / f"{key}.md").read_text(encoding="utf-8-sig").rstrip()
-    prompt += f"\n## Addendum {key}\n\n{content}\n"
-
-round_number = state["round"] + 1
-run_id = f"{stage}-r{round_number}"
-logs = directory / "logs"
-logs.mkdir(exist_ok=True)
-atomic_write(logs / f"{run_id}.prompt.md", prompt.encode("utf-8"))
-atomic_write(logs / f"{run_id}.pre", (pre + "\n").encode("ascii"))
-for key in pending:
-    state["addenda"][key] = "included"
-state["round"] = round_number
-state["phase"] = "running"
-state.pop("stall_reason", None)
-state["runs"].append(dict(id=run_id, name=run_name, pid=int(owner), host=host,
-                          process_lock=run_lock,
-                          started=now(), ended="", exit=None, session=resume,
-                          writers=["codex"], addenda=pending, pre=pre, post=""))
-print(round_number, len(pending))
-PY
+  started="$(cl_state_op run-start "$stage" "$(cl_native_path "$brief")" "$pre" "$owner" \
+    "$(cl_native_path "$lock_script")" "$full_suite" "$resume" "$name" "$run_lock"
 )"
   read -r round_number included <<<"$started"
   run_id="$stage-r$round_number"
@@ -126,13 +79,16 @@ fi
 log="$prefix.log"; last="$prefix-last.txt"
 rm -f -- "$last" "$prefix.session" "$prefix.exit" "$prefix.post"
 code=0
+cl_split_args "$CL_CODEX_SANDBOX $CL_CODEX_ARGS"
+codex_args=(${CL_ARGV[@]+"${CL_ARGV[@]}"})
 if [[ -n "$resume" ]]; then
-  (cd "$wt" && codex exec resume "$resume" --dangerously-bypass-approvals-and-sandbox \
+  (cd "$wt" && cl_codex "$run_lock-watch" exec resume "$resume" ${codex_args[@]+"${codex_args[@]}"} \
     -o "$last" -) <"$prefix.prompt.md" >"$log" 2>&1 || code=$?
 else
-  (cd "$wt" && codex exec --dangerously-bypass-approvals-and-sandbox -C "$wt" \
+  (cd "$wt" && cl_codex "$run_lock-watch" exec ${codex_args[@]+"${codex_args[@]}"} -C "$wt" \
     -o "$last" -) <"$prefix.prompt.md" >"$log" 2>&1 || code=$?
 fi
+tokens="$(cl_tokens "$log")"
 
 session="$(grep -a -m 1 -oE 'session id: [0-9a-f-]+' "$log" | awk '{print $3}' || true)"
 session="${session:-$resume}"
@@ -146,7 +102,8 @@ else
   reason=snapshot-failed
 fi
 printf '%s\n' "$post" >"$prefix.post"
-if [[ "$code" != 0 ]]; then reason="exit-$code"
+if [[ "$code" = 124 && "${CL_CODEX_TIMEOUT:-0}" != 0 ]]; then reason=timeout
+elif [[ "$code" != 0 ]]; then reason="exit-$code"
 elif [[ -z "$reason" && "$changed" = 0 ]]; then reason=no-change
 fi
 
@@ -157,19 +114,7 @@ if [[ -n "$stage" ]]; then
   else rm -f -- "$CL_RUNS/$name-last.txt"
   fi
   cp -- "$prefix.session" "$CL_RUNS/$name.session"
-  cl_state_edit "$stage" "$run_id" "$post" "$code" "$session" "$reason" <<'PY'
-run_id, post, code, session, reason = args
-run = state["runs"][-1]
-if run["id"] != run_id or state["phase"] != "running":
-    raise ValueError(f"运行状态已变更，请查看日志：{run_id}")
-run.update(post=post, exit=int(code), session=session, ended=now())
-if reason:
-    run["reason"] = reason
-    state["stall_reason"] = reason
-    state["phase"] = "stalled"
-else:
-    state["phase"] = "review"
-PY
+  cl_state_op run-end "$stage" "$run_id" "$post" "$code" "$session" "$reason" "$tokens"
 fi
 
 main_changed=0
@@ -181,6 +126,6 @@ fi
 echo "运行日志：$log"
 [[ -z "$reason" ]] || echo "运行停工：$reason"
 cl_summary "exit=$code" "session=$session" "changed=$changed" "addenda_included=$included" \
-  "run=$run_id" "reason=$reason" "main_changed=$main_changed"
+  "run=$run_id" "reason=$reason" "main_changed=$main_changed" "tokens=$tokens"
 if [[ "$code" != 0 ]]; then exit "$code"; fi
 if [[ -n "$reason" ]]; then exit 1; fi

@@ -5,22 +5,22 @@ test_repo
 
 fixture="$TEST_TMP/injected/scripts"
 mkdir -p "$fixture"
-cp -- "$TEST_SCRIPTS/env.sh" "$TEST_SCRIPTS/lib.sh" "$fixture"
-cl_py - "$(cl_native_path "$TEST_SCRIPTS/lock.sh")" "$(cl_native_path "$fixture/lock.sh")" <<'PY'
+cp -- "$TEST_SCRIPTS/env.sh" "$TEST_SCRIPTS/lib.sh" "$TEST_SCRIPTS/lock.sh" "$fixture"
+cl_py - "$(cl_native_path "$TEST_SCRIPTS/lock.py")" "$(cl_native_path "$fixture/lock.py")" <<'PY'
 from pathlib import Path
 import sys
 
 original, injected = map(Path, sys.argv[1:])
 code = original.read_text(encoding="utf-8")
-needle = "            code = child.wait()\n"
+needle = "                code = child.wait(timeout=timeout or None)\n"
 assert code.count(needle) == 1
-injection = """            deadline = time.monotonic() + 20
-            started = Path(os.environ["TEST_EXCEPTION_STARTED"])
-            while not started.exists() and time.monotonic() < deadline:
-                time.sleep(0.05)
-            if not started.exists():
-                raise OSError("fixture: command did not start")
-            raise OSError("fixture: supervisor failed after launch")
+injection = """                deadline = time.monotonic() + 20
+                started = Path(os.environ["TEST_EXCEPTION_STARTED"])
+                while not started.exists() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                if not started.exists():
+                    raise OSError("fixture: command did not start")
+                raise OSError("fixture: supervisor failed after launch")
 """
 injected.write_bytes(code.replace(needle, injection).encode("utf-8"))
 PY

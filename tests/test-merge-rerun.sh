@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-printf 'CL-T17 验证内容变更使缓存和旧重跑批准失效\n'
+printf 'CL-T17 验证内容变更使缓存失效，重跑批准只在提交时给出\n'
 . "$(dirname "$0")/lib.sh"
 test_repo
 
@@ -14,7 +14,6 @@ git add .claude/codex-lead/config.env
 git commit -qm config
 test_stage rerun
 wt="$CODEX_LEAD_WT_ROOT/rerun"
-sd="$TEST_RUNS/rerun"
 printf 'candidate one\n' >"$wt/base.txt"
 cl state set rerun reviewed_commit "\"$(cl snapshot rerun)\""
 
@@ -32,26 +31,26 @@ assert_eq 'modified during rerun' "$(cat base.txt)"
 rm -f -- "$TEST_MERGE_ALTER"
 git checkout -- base.txt
 output="$(cl merge-verify --resume)"
-assert_contains "$output" 'blocked=0 rerun_approval=missing txn=1'
+assert_contains "$output" 'blocked=0 rerun_approval=required txn=1'
 assert_eq $'candidate one\ncandidate one' "$(cat "$TEST_MERGE_READS")"
-approval_one="$(printf '%s\n' "$output" | grep '^CL_RERUN: approved ')"
-printf '%s\n' "$approval_one" >"$sd/triage.md"
 cl merge-finish abort
 
 printf 'candidate two\n' >"$wt/base.txt"
 cl state set rerun reviewed_commit "\"$(cl snapshot rerun)\""
 output="$(cl merge-verify codex/rerun)"
-assert_contains "$output" 'blocked=0 rerun_approval=missing txn=1'
-approval_two="$(printf '%s\n' "$output" | grep '^CL_RERUN: approved ')"
-[[ "$approval_one" != "$approval_two" ]]
-printf '%s\n' "$approval_two" >>"$sd/triage.md"
+assert_contains "$output" 'blocked=0 rerun_approval=required txn=1'
 
-# 改变同一事务的已暂存树，先前的通过重跑记录也不能审批新树。
+# 改变同一事务的已暂存树：新树要重新验证，带着批准理由也不能提交。
 printf 'pending candidate edited\n' >base.txt
 git add base.txt
+base="$(git rev-parse HEAD)"
+if cl merge-finish commit 'edited after verify' codex/rerun --approve-rerun '已核对两次日志'; then
+  echo "提交错误接受了验证后改动的内容" >&2
+  exit 1
+fi
+assert_eq "$base" "$(git rev-parse HEAD)"
 expect_blocked --resume
-assert_contains "$output" 'blocked=1 rerun_approval=missing txn=1'
-approval_three="$(printf '%s\n' "$output" | grep '^CL_RERUN: approved ')"
-[[ "$approval_two" != "$approval_three" ]]
+assert_contains "$output" 'blocked=1 rerun_approval=required txn=1'
 assert_eq $'candidate one\ncandidate one\ncandidate two\npending candidate edited' "$(cat "$TEST_MERGE_READS")"
+assert_eq '[]' "$(cl state get rerun rerun_approvals 2>/dev/null || echo '[]')"
 cl merge-finish abort

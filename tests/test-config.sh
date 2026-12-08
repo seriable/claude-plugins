@@ -145,3 +145,25 @@ grep -v '^CL_REVIEW_ROUNDS=' "$(dirname "$config")/local.env" >"$TEST_TMP/local.
 mv "$TEST_TMP/local.env" "$(dirname "$config")/local.env"
 assert_contains "$(cl config)" 'review_rounds = 3'
 cl config unset review_rounds --project
+
+# enabled：默认关闭，按项目开启；init 生成的配置默认开启
+unset CODEX_LEAD_ENABLED
+assert_eq on "$(cl config get enabled)"
+grep -q "^CL_ENABLED='on'" "$config"
+cl config set enabled off --project
+assert_eq off "$(cl config get enabled)"
+assert_contains "$(cl config)" 'enabled      = off'
+cl config unset enabled --project
+assert_eq off "$(cl config get enabled)"
+code=0
+output="$(cl new-worktree codex/closed closed 2>&1)" || code=$?
+assert_eq 78 "$code"
+assert_contains "$output" '/codex-lead:on'
+[[ ! -e "$CODEX_LEAD_WT_ROOT/closed" ]]
+assert_eq on "$(CODEX_LEAD_ENABLED=on cl config get enabled)"
+if cl config set enabled yes 2>/dev/null; then echo "enabled 接受了 yes" >&2; exit 1; fi
+cl config set enabled on --project
+assert_eq on "$(cl config get enabled)"
+if cl config get nothing 2>/dev/null; then echo "get 接受了未知设置" >&2; exit 1; fi
+cl new-worktree codex/opened opened >/dev/null
+[[ -d "$CODEX_LEAD_WT_ROOT/opened" ]]

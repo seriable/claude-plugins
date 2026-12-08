@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["findings", "known_limitations", "disputes", "checked"],
+  "properties": {
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "trigger", "title", "location", "problem", "scenario", "fix"],
+        "properties": {
+          "severity": { "type": "string", "enum": ["blocker", "major", "minor"] },
+          "trigger": { "type": "string", "enum": ["observed", "reachable"] },
+          "title": { "type": "string" },
+          "location": { "type": "string", "description": "path:line" },
+          "problem": { "type": "string" },
+          "scenario": { "type": "string" },
+          "fix": { "type": "string" }
+        }
+      }
+    },
+    "known_limitations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["case", "location"],
+        "properties": {
+          "case": { "type": "string" },
+          "location": { "type": "string" }
+        }
+      }
+    },
+    "disputes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "verdict", "evidence"],
+        "properties": {
+          "id": { "type": "string" },
+          "verdict": { "type": "string", "enum": ["agree", "disagree"] },
+          "evidence": { "type": "string" }
+        }
+      }
+    },
+    "checked": { "type": "string" }
+  }
+}

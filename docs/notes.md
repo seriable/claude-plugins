@@ -57,3 +57,37 @@
 - N-050 已登记的 Windows Job 查询结果未知时，持有者保持未知。开机时间和 PID 证据只用于没有 Job 或已经确认 Job 结束的记录。
 - N-051 审批令牌以行尾、空白、竖线或反引号结束。星号及转义星号均不作为结束符。
 - N-052 无事务日志的撤销重试会先将仍在合入的阶段复位为 `review`，即使 Git 已经撤销，再释放持久锁。
+
+## 1.4
+
+- N-053 争议状态存在阶段索引的 `disputes` 里，由 `disputes.sh` 在阶段锁内读写。合入闸门只看索引，不再解析 `triage.md`。没有阶段索引的旧布局分支没有争议闸门。文档审查（需求、设计、计划、验收）的争议仍只记在文档 triage 里。
+- N-054 首次全量失败、重跑通过时，摘要报告 `rerun_approval=required`，验证本身成功并保留事务。`merge-finish.sh commit` 带非空的 `--approve-rerun` 才提交，理由写入验证日志和索引的 `rerun_approvals`。提交前仍重新核对候选树，验证后的改动使提交失败且不留下批准记录。N-013、N-019、N-037、N-044、N-047、N-051 描述的审批串已删除。
+- N-055 `env.sh` 把识别结果导出给子进程，键为调用目录、插件目录和相关的 `CODEX_LEAD_*` 环境变量；键不同或在同一进程内再次 source 时重新计算。提交身份以 `CL_GIT_ID_NAME`、`CL_GIT_ID_EMAIL` 传递，数组 `CL_GIT_ID` 每次重建。
+- N-056 `CL_CODEX_ARGS`、`CL_CODEX_REVIEW_ARGS` 按空白拆分后原样传给 `codex exec`（续接时是 `codex exec resume`），单个参数不能含空格。沙箱参数 `CL_CODEX_SANDBOX`、`CL_CODEX_REVIEW_SANDBOX` 默认仍是 `--dangerously-bypass-approvals-and-sandbox`，只能在配置文件里改；`codex exec resume` 不接受 `--sandbox`，改用它的项目续接会失败。非默认沙箱没有实测。
+- N-057 `CL_CODEX_TIMEOUT` 大于 0 时，Codex 经 `lock.sh _run <看护锁> --timeout` 启动：Windows 用 `TerminateJobObject` 结束整个 Job，Unix 先向进程组发 SIGTERM，十秒后 SIGKILL，退出码 124。写代码的运行把它记为停工 `reason=timeout`；Codex 自己以 124 退出时也会被记成 timeout。默认 0，不经过看护锁。Unix 的结束路径没有实跑。
+- N-058 token 数取 Codex 日志里最后一个 `tokens used` 的下一行，取不到记 0。续接会话报告的数字是否包含之前各轮，取决于 Codex，本插件不做换算。
+- N-059 `snapshot.sh --prune` 只删除阶段索引里登记过的快照引用（运行前后、审查基线和受审版本、主控补丁起止），且只处理 `merged` 或 `accepted` 的阶段；`--worktree` 方式为旧布局建的快照不在索引里，不会被清理。
+- N-060 `lock.sh`、`state.sh` 的 Python 移到同目录的 `lock.py`、`state.py`，行为不变；注入故障的测试改为修改 `lock.py` 的副本。合入事务的 Python 片段仍内嵌在 `merge-verify.sh`、`merge-finish.sh` 中。
+- N-061 测试并行运行，各自使用独立的临时项目和 `CODEX_LEAD_HOME`。GitHub Actions 在三个平台运行同一套测试；本轮只在 Windows Git Bash 上实跑，macOS 和 Linux 的结果以 CI 为准。
+- N-062 `CL_ENABLED`（默认 off）决定项目是否使用本流程，分层与其他设置相同：写在用户设置里即对本机所有项目开启。开关由主控在流程开头用 `config.sh get enabled` 检查；脚本本身不拒绝执行，已有阶段在关闭期间仍可用脚本查看和收尾。`setup.sh --init` 新生成的 `config.env` 写入 `CL_ENABLED='on'`，已存在的配置不改。
+
+## 1.6
+
+- N-063 `new-worktree.sh` 在 `CL_ENABLED` 不是 on 时拒绝并以 78 退出，开关不再只靠主控自觉。其他脚本不拦，已有阶段在关闭期间仍可查看、审查和合入。环境变量 `CODEX_LEAD_ENABLED` 的优先级最高，测试用它开启。
+- N-064 `usage.sh` 只读阶段索引里已有的 token 记录和 `_runs/docs/*.log`，不估算费用（各模型单价不同，也拿不到缓存命中的明细）。
+- N-065 `tests/test-package.sh` 检查清单与文档的一致性：三处版本号相同，SKILL.md 有 0 到 11 节，文档提到的脚本、模板、参考文档、命令都存在，`cl_state_op` 和 `merge.py` 用到的事务名字与 `ops/*.py` 一一对应。起因是 1.4.0 拆分 SKILL.md 时丢了一节而没有任何测试发现。
+- N-066 阶段状态的事务从各脚本内嵌的代码片段改成 `scripts/ops/<名称>.py`，`state.sh _op` 只接受 `[a-z][a-z-]*` 的名字并在阶段锁内执行对应文件。`CODEX_LEAD_OPS_DIR` 只给测试用，用来放注入的事务。
+- N-067 Codex 代码审查用 `codex exec --output-schema templates/review-schema.json`（Codex CLI 0.172.0 实测可用）。`review-render.py` 把 JSON 渲染成原来的 Markdown 格式；草稿不是合法 JSON 时按原样当 Markdown 发布，意见数退回按行匹配。Claude 审查员和文档审查仍是 Markdown。
+- N-068 `triage-rows.sh` 只生成表格行，结论和理由留空；核实和定夺仍由主控做。
+- N-069 本版的合入迁移（阶段 mergepy）是用插件自己的流程、真实的 Codex 完成的：两轮写代码约 35.6 万 token，两轮 Codex 审查约 14.9 万 token，一名 Claude 审查员。首轮审出 3 条成立的意见（都在 Windows 路径和环境变量上，已有测试没覆盖），返修后补审无意见。合入时由旧版 bash 开始事务、新版 Python 收尾。macOS、Linux 仍未实跑；只读审查的真沙箱（Unix）和旧的平铺目录兼容的清理留到以后。
+
+- N-070 两个 Bash 入口继续加载项目配置和选择 Python。参数解析、日志计数、事务记录、闸门、验证步骤及收尾由 `merge.py` 执行。工作进程在原有操作锁内读写 `transaction.json`，保留字段、字符串结果和原子替换，继续使用原有合入锁名与恢复规则。
+- N-071 `lock.sh` 继续负责监督操作进程、保留和释放持久事务，以及等待持久锁与 `full-suite`。Git、提交钩子及配置的检查仍由外部进程执行。Windows 新事务使用带正斜杠的原生路径记录并显示日志位置，工作树路径沿用 Git 的输出，已有 Bash 路径的日志仍可续做。启动受锁保护的 Python 时关闭 Git Bash 参数自动转换，以保留提交消息和批准理由。
+- N-072 `state.py` 可导入，合入直接调用原有的阶段读写和三个状态事务，沿用阶段锁、回写顺序和状态索引格式。旧布局分支继续使用同一提交实现。打包测试同时核对 Bash 和 Python 对阶段事务的调用。
+- N-073 `CL-T31` 直接导入合入模块，检查五类全量日志、带 ANSI 颜色的输出、未知失败数，以及两个入口接受和拒绝的参数形式。
+- N-074 操作锁的持有者诊断会显示实际受监督的 Python 启动命令，持久锁仍记录原有的 `merge-verify.sh` 命令。无法解析事务 JSON 时，错误会显示解析器消息及读取失败提示，原来内嵌解释器的堆栈行号随迁移取消。
+- N-075 合入入口用 `dirname` 定位脚本目录，支持 Windows 反斜杠路径。入口和受锁保护的 Python 都用 `-B` 启动，项目检查和 Git 钩子沿用调用者的 `PYTHONDONTWRITEBYTECODE` 设置。CL-T31 覆盖这些入口行为及 Windows 日志路径和续做。
+- N-076 Windows 上，安装、类型和格式检查由原生 Python 启动 `bash -c`。MSYS 运行时会展开不含空白的命令串中的通配符，现有全量测试以此方式运行。
+- N-077 合入工作进程被 SIGTERM 终止时省略验证摘要行。
+- N-078 基线分支尚无提交时，`git rev-parse HEAD` 失败会沿用 Git 的退出码并显示 Git 诊断。旧版的专用报错已取消。
+- N-079 `has_approval` 在 Python 中模拟 Bash 随 locale 变化的 `[[:space:]]`，字符分类可能随系统及区域设置而异。

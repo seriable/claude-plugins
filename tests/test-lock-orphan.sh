@@ -72,8 +72,8 @@ case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
     fixture="$TEST_TMP/denied/scripts"
     mkdir -p "$fixture"
-    cp -- "$TEST_SCRIPTS/env.sh" "$TEST_SCRIPTS/lib.sh" "$fixture"
-    cl_py - "$(cl_native_path "$TEST_SCRIPTS/lock.sh")" "$(cl_native_path "$fixture/lock.sh")" "$(cl_native_path "$owner")" <<'PY'
+    cp -- "$TEST_SCRIPTS/env.sh" "$TEST_SCRIPTS/lib.sh" "$TEST_SCRIPTS/lock.sh" "$fixture"
+    cl_py - "$(cl_native_path "$TEST_SCRIPTS/lock.py")" "$(cl_native_path "$fixture/lock.py")" "$(cl_native_path "$owner")" <<'PY'
 import json
 from pathlib import Path
 import sys

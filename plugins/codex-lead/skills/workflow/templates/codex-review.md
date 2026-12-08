@@ -27,7 +27,7 @@ You are an independent code reviewer. Another agent wrote the change below; the 
 <DISPUTES>
 
 ## Output
-Write your final answer in **<LANG>**, in exactly this format, most severe first:
+<FORMAT>Write your final answer in **<LANG>**, in exactly this format, most severe first:
 
 ### Findings
 For each finding:

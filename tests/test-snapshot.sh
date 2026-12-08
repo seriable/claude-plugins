@@ -31,3 +31,18 @@ cl new-worktree codex/old-old "nested/old old"
 [[ -d "$CODEX_LEAD_WT_ROOT/nested/old old" ]]
 cl new-worktree codex/old old
 assert_eq '"drafted"' "$(cl state get old phase 2>/dev/null)"
+
+# 快照引用：未合入的阶段保留，合入后才清理。
+if cl snapshot --prune snapshot 2>/dev/null; then
+  echo "未合入阶段的快照被清理" >&2
+  exit 1
+fi
+git show-ref --verify --quiet "refs/codex-lead/snapshots/$sha"
+cl state set snapshot reviewed_commit "\"$sha\""
+assert_contains "$(cl snapshot --prune)" 'stages=0 pruned=0'
+cl state set snapshot phase '"merged"'
+assert_contains "$(cl snapshot --prune)" 'stages=1 pruned=1'
+if git show-ref --verify --quiet "refs/codex-lead/snapshots/$sha"; then
+  echo "已合入阶段的快照引用仍在" >&2
+  exit 1
+fi

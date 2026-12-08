@@ -3,7 +3,7 @@ description: 开一个阶段：建 worktree、写任务说明、启动 Codex（�
 argument-hint: '<阶段名> [--quick] [说明]'
 ---
 
-按 `codex-lead:workflow` skill 的「P4 实现」一节执行（先加载该 skill）。参数：`$ARGUMENTS`。
+按 `codex-lead:workflow` skill 的「P4 实现」一节执行（先加载该 skill；写任务说明前读它的 `references/lessons.md`）。参数：`$ARGUMENTS`。
 
 要点：
 1. 有 `--quick`：不需要需求、设计、计划文档；主控直接写任务说明，验收标准写进说明里的 Acceptance 表。改动较大时先建议用户走 `/codex-lead:plan`。

@@ -62,7 +62,8 @@ state() {
   local f; for f in "${inputs[@]}"; do git hash-object "$f"; done
 }
 before="$(state)"
-codex exec --dangerously-bypass-approvals-and-sandbox -C "$CL_REPO" -o "$draft" - <"$prompt" >"$log" 2>&1
+cl_split_args "$CL_CODEX_REVIEW_SANDBOX $CL_CODEX_REVIEW_ARGS"
+cl_codex "doc-review-watch-$$" exec ${CL_ARGV[@]+"${CL_ARGV[@]}"} -C "$CL_REPO" -o "$draft" - <"$prompt" >"$log" 2>&1
 code=$?
 after="$(state)"
 session="$(grep -a -m1 -oE 'session id: [0-9a-f-]+' "$log" | awk '{print $3}')"
@@ -86,8 +87,8 @@ else
   code=5
   echo "发布报告失败：$out" >&2
 fi
-tokens="$(grep -a -A1 -E '^tokens used' "$log" | tail -1 | tr -d ', ')"
+tokens="$(cl_tokens "$log")"
 [ -n "$session" ] && echo "$session" >"$dir/$name.session"
 cl_summary "exit=$code" "kind=$kind" "session=${session:-none}" "findings=$count" \
-  "tokens=${tokens:-0}" "guard=$guard" "out=${published:-none}"
+  "tokens=$tokens" "guard=$guard" "out=${published:-none}"
 exit $code

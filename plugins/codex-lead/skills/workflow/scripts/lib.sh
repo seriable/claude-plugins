@@ -53,6 +53,31 @@ cl_summary() {
   printf '\n'
 }
 
+# 把设置里的参数串按空白拆成数组 CL_ARGV（不做 shell 展开，参数本身不能含空格）。
+cl_split_args() {
+  CL_ARGV=()
+  if [ -n "${1// /}" ]; then read -r -a CL_ARGV <<<"$1"; fi
+}
+
+# 运行 Codex。CL_CODEX_TIMEOUT（分钟）大于 0 时由 lock.sh 看住整棵进程树，超时即结束，退出码 124。
+cl_codex() { # <看护锁名> <codex 参数...>
+  local watch="$1"
+  shift
+  if [[ "${CL_CODEX_TIMEOUT:-0}" =~ ^[1-9][0-9]*$ ]]; then
+    bash "$CL_SKILL_DIR/scripts/lock.sh" _run "$watch" --timeout "$((CL_CODEX_TIMEOUT * 60))" -- codex "$@"
+  else
+    codex "$@"
+  fi
+}
+
+# Codex 日志末尾 "tokens used" 下一行的数字；没有则为 0。
+cl_tokens() {
+  local value
+  value="$(grep -a -A1 -E '^tokens used' "$1" 2>/dev/null | tail -n 1 | tr -d ', \r')" || true
+  case "$value" in ''|*[!0-9]*) value=0 ;; esac
+  printf '%s\n' "$value"
+}
+
 cl_json() {
   MSYS2_ARG_CONV_EXCL='*' cl_py -c 'import json, sys; print(json.dumps(sys.argv[1], ensure_ascii=False))' "$1"
 }
@@ -73,8 +98,9 @@ cl_state_get() {
   bash "$CL_SKILL_DIR/scripts/state.sh" _get "$@"
 }
 
-cl_state_edit() {
-  bash "$CL_SKILL_DIR/scripts/state.sh" _edit "$@"
+# cl_state_op <事务名> <stage> [参数...]：在阶段锁内执行 scripts/ops/<事务名>.py。
+cl_state_op() {
+  bash "$CL_SKILL_DIR/scripts/state.sh" _op "$@"
 }
 
 cl_resolve_stage() {

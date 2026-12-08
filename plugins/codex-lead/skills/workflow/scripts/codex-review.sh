@@ -104,12 +104,12 @@ lock_script="$CL_SKILL_DIR/scripts/lock.sh"
 escaped_lock="${lock_script//\'/\'\\\'\'}"
 MSYS2_ARG_CONV_EXCL='*' cl_py - "$(cl_native_path "$CL_SKILL_DIR/templates/codex-review.md")" "$(cl_native_path "$prompt")" \
   "$base" "$snapshot" "${brief:+$(cl_native_path "$brief")}" "$docs" "$lang" \
-  "${focus:+$(cl_native_path "$focus")}" "${triage:+$(cl_native_path "$triage")}" "$escaped_lock" <<'PY'
+  "${focus:+$(cl_native_path "$focus")}" "${triage:+$(cl_native_path "$triage")}" "$escaped_lock" "$CL_REVIEW_FORMAT" <<'PY'
 from pathlib import Path
 import re
 import sys
 
-template, prompt, base, snapshot, brief, docs, language, focus, triage, lock = sys.argv[1:]
+template, prompt, base, snapshot, brief, docs, language, focus, triage, lock, review_format = sys.argv[1:]
 text = Path(template).read_text(encoding="utf-8")
 focus_section = ""
 if focus:
@@ -134,6 +134,9 @@ sections = {
     "<LOCK>": lock,
     "<FOCUS>": focus_section,
     "<DISPUTES>": disputes_section,
+    "<FORMAT>": ("Your final answer must be the JSON object required by the output schema. Put the content "
+                 "described below into its fields instead of writing Markdown; use empty arrays for sections "
+                 "with nothing to report.\n") if review_format == "json" else "",
 }
 text = re.sub("|".join(map(re.escape, sections)), lambda match: sections[match[0]], text)
 with Path(prompt).open("w", encoding="utf-8", newline="\n") as handle:
@@ -152,16 +155,17 @@ draft="$(mktemp "$out.tmp.XXXXXXXX")"
 trap 'rm -f -- "$draft"' EXIT
 if [[ -n "$stage" ]]; then
   attempt="$(cl_py -c 'import uuid; print(uuid.uuid4())')"
-  cl_state_edit "$stage" "$snapshot" "$attempt" <<'PY'
-snapshot, attempt = args
-if not state.get("review_in_progress"):
-    state["review_previous"] = state["reviewed_commit"]
-state.update(reviewed_commit=snapshot, review_in_progress=True, review_attempt=attempt)
-PY
+  cl_state_op review-start "$stage" "$snapshot" "$attempt"
 fi
 
 code=0
-(cd "$wt" && codex exec --dangerously-bypass-approvals-and-sandbox -C "$wt" -o "$draft" -) <"$prompt" >"$log" 2>&1 || code="$?"
+cl_split_args "$CL_CODEX_REVIEW_SANDBOX $CL_CODEX_REVIEW_ARGS"
+review_args=(${CL_ARGV[@]+"${CL_ARGV[@]}"})
+if [[ "$CL_REVIEW_FORMAT" = json ]]; then
+  review_args+=(--output-schema "$(cl_native_path "$CL_SKILL_DIR/templates/review-schema.json")")
+fi
+(cd "$wt" && cl_codex "review-watch-$$" exec ${review_args[@]+"${review_args[@]}"} -C "$wt" -o "$draft" -) <"$prompt" >"$log" 2>&1 || code="$?"
+tokens="$(cl_tokens "$log")"
 session="$(awk '/session id: [0-9a-f-]+/ {print $NF; exit}' "$log")"
 if [[ -n "$session" ]]; then printf '%s\n' "$session" >"$session_file"
 else rm -f -- "$session_file"
@@ -179,23 +183,16 @@ if ! main_after="$(checkout_fingerprint "$CL_REPO")" || [[ "$main_before" != "$m
   changed=1
 fi
 
-report=0
+# 结构化的草稿保存为 JSON 并渲染成 Markdown；不是 JSON 就按原样发布。
+report=0 count=0 format=
 if [[ -s "$draft" ]]; then
-  mv -f -- "$draft" "$out"
+  published="$(cl_py "$(cl_native_path "$CL_SKILL_DIR/scripts/review-render.py")" publish \
+    "$(cl_native_path "$draft")" "$(cl_native_path "$out")" "$(cl_native_path "${out%.md}.json")")"
+  read -r count format <<<"$published"
   report=1
 fi
 if [[ -n "$stage" ]]; then
-  cl_state_edit "$stage" "$attempt" "$code" "$changed" "$report" "$name" "$snapshot" "$base" <<'PY'
-attempt, code, changed, report, name, snapshot, base = args
-if state.get("review_attempt") == attempt:
-    if (code, changed, report) == ("0", "0", "1"):
-        state["reviews"].append(dict(id=name, base=base, reviewed_commit=snapshot, ended=now()))
-        state["reviewed_commit"] = snapshot
-    else:
-        state["reviewed_commit"] = state["review_previous"]
-    for key in ("review_in_progress", "review_previous", "review_attempt"):
-        state.pop(key, None)
-PY
+  cl_state_op review-end "$stage" "$attempt" "$code" "$changed" "$report" "$name" "$snapshot" "$base" "$tokens"
 fi
 
 if [[ -n "$stage" && "$name" != "$stage" && -z "$since" && -z "$triage" ]]; then
@@ -208,11 +205,10 @@ if [[ -n "$stage" && "$name" != "$stage" && -z "$since" && -z "$triage" ]]; then
   fi
 fi
 
-count=0
 if [[ "$report" = 1 ]]; then
-  count="$(grep -cE '^[[:space:]]*- \*\*\[(severity|严重度)' "$out" || true)"
   echo "审查报告：$out"
+  if [[ "$format" = json ]]; then echo "结构化报告：${out%.md}.json（triage 表格初稿：triage-rows.sh）"; fi
 fi
-cl_summary "exit=$code" "session=$session" "base=$base" "reviewed_commit=$snapshot" "findings=$count" "changed=$changed" "report=$report"
+cl_summary "exit=$code" "session=$session" "base=$base" "reviewed_commit=$snapshot" "findings=$count" "changed=$changed" "report=$report" "tokens=$tokens" "format=${format:-none}"
 if [[ "$code" != 0 ]]; then exit "$code"; fi
 [[ "$changed" = 0 && "$report" = 1 ]]

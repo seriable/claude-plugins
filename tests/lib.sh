@@ -16,6 +16,8 @@ test_repo() {
   export CODEX_HOME="$TEST_TMP/codex config"
   export CODEX_LEAD_WT_ROOT="$TEST_TMP/工作树 root"
   TEST_RUNS="$CODEX_LEAD_WT_ROOT/_runs"
+  # 流程按项目开启、默认关闭；测试项目统一开启，开关本身在 test-config.sh 里测。
+  export CODEX_LEAD_ENABLED=on
   export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$TEST_TMP/gitconfig"
   mkdir -p "$TEST_REPO" "$TEST_TMP/bin" "$CODEX_LEAD_HOME" "$CODEX_HOME"
   export PATH="$TEST_TMP/bin:$PATH"
@@ -24,6 +26,7 @@ test_repo() {
   cat >"$TEST_TMP/bin/codex" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
+if [ -n "${TEST_FAKE_CODEX_ARGS:-}" ]; then printf '%s\n' "$*" >"$TEST_FAKE_CODEX_ARGS"; fi
 out=
 while [ "$#" -gt 0 ]; do
   case "$1" in -o) out="$2"; shift ;; esac

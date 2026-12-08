@@ -4,7 +4,48 @@ set -euo pipefail
 . "$(dirname "$0")/env.sh"
 . "$(dirname "$0")/lib.sh"
 
-usage() { echo "用法：snapshot.sh <stage>" >&2; exit 1; }
+usage() { echo "用法：snapshot.sh <stage> | --worktree <dir> | --prune [<stage>]" >&2; exit 1; }
+
+# 删除已合入阶段留下的快照引用（对象随后由 git gc 回收）。不带阶段名时处理所有已合入或已验收的阶段。
+if [[ "${1:-}" = --prune ]]; then
+  [[ "$#" -le 2 ]] || usage
+  [[ -z "${2:-}" ]] || cl_stage_name "$2"
+  MSYS2_ARG_CONV_EXCL='*' cl_py - "$(cl_native_path "$CL_RUNS")" "${2:-}" <<'PY'
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+root, only = Path(sys.argv[1]), sys.argv[2]
+paths = [root / only / "state.json"] if only else sorted(root.glob("*/state.json"))
+pruned = stages = 0
+for path in paths:
+    if not path.is_file():
+        sys.exit(f"阶段没有状态文件：{path.parent.name}")
+    state = json.loads(path.read_text(encoding="utf-8"))
+    if state.get("phase") not in ("merged", "accepted"):
+        if only:
+            sys.exit(f"阶段 {only} 还没有合入（phase={state.get('phase')}），保留它的快照")
+        continue
+    stages += 1
+    shas = {state.get("reviewed_commit"), state.get("review_previous")}
+    for run in state.get("runs", []):
+        shas.update((run.get("pre"), run.get("post")))
+    for review in state.get("reviews", []):
+        shas.update((review.get("reviewed_commit"), review.get("base")))
+    for key in ("from", "to"):
+        shas.add((state.get("lead_patch") or {}).get(key))
+    for sha in sorted(s for s in shas if isinstance(s, str) and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", s)):
+        ref = f"refs/codex-lead/snapshots/{sha}"
+        if subprocess.call(["git", "show-ref", "--verify", "--quiet", ref]) == 0:
+            subprocess.check_call(["git", "update-ref", "-d", ref])
+            pruned += 1
+print(f"stages={stages} pruned={pruned}")
+PY
+  exit
+fi
+
 case "$#" in
   1)
     cl_stage_name "$1"

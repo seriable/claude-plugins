@@ -1,5 +1,41 @@
 # codex-lead 更新记录
 
+## 1.6.0
+
+升级提示：项目没有开启（`enabled` 不是 on）时，`new-worktree.sh` 现在直接拒绝并以 78 退出；先运行 `/codex-lead:on`。Codex 代码审查默认改为结构化输出，模型提供方不支持时运行 `/codex-lead:config set review_format markdown`。
+
+- 开关成为硬约束：未开启的项目起不了新阶段（已有阶段仍可查看和收尾）。环境变量 `CODEX_LEAD_ENABLED` 可临时覆盖。
+- Codex 代码审查按固定结构输出（新设置 `review_format`，默认 json）：脚本保存 `cr<N>-codex.json`，渲染出同名 `.md`，意见数从数据里数。新脚本 `triage-rows.sh <stage> cr<N>` 直接生成 `triage.md` 表格的行。
+- 新命令 `/codex-lead:usage`（`usage.sh`）：按功能和阶段汇总写代码、审查、文档审查的 Codex token 用量。
+- 合入事务（`merge-verify.sh`、`merge-finish.sh`）迁到 `merge.py`，两个入口只加载配置。命令行、摘要、退出码、事务记录格式不变，旧版开始的事务可由新版续做。一次合入启动的进程明显减少。
+- 阶段状态的事务改成 `scripts/ops/` 下有名字的文件（`state.sh _op <名称>`），不再执行调用方传入的代码；`state.py` 可被导入。
+- 新测试：插件清单检查（版本一致、SKILL 章节齐全、文档里提到的脚本 / 模板 / 命令都存在、状态事务名字对得上），合入模块的单元测试。
+- GitHub Actions 改为 push 和 pull request 都触发，语法检查覆盖全部 Python 文件。
+
+## 1.5.0
+
+升级提示：流程改为按项目开启，默认关闭。已经在用的项目要运行一次 `/codex-lead:on`（或在 `.claude/codex-lead/config.env` 里加 `CL_ENABLED='on'`）。
+
+- 新设置 `enabled`（on / off，默认 off）：插件装在哪个范围都一样，只有开启了的项目才会走这套流程。未开启时主控只提示一句，不建 worktree、不启动 Codex。
+- 新命令 `/codex-lead:on`、`/codex-lead:off`，写进项目的 `config.env`。`/codex-lead:init` 生成的配置默认开启。想对本机所有项目开启：`/codex-lead:config set enabled on`（不带 `--project`）。
+- `config.sh get <名称>` 只输出一个设置的当前值。
+- 修复 1.4.0 拆分 SKILL.md 时漏掉的「角色与原则」一节。
+
+## 1.4.0
+
+升级提示：争议和重跑批准不再从 `triage.md` 里识别。进行中的阶段如果有 open 争议，用 `disputes.sh open` 重新登记；首次失败、重跑通过的合入改用 `merge-finish.sh commit ... --approve-rerun "<证据和决定>"`。
+
+- 争议改为脚本登记：新增 `disputes.sh open | respond | close | list`，状态存在阶段索引里，open 的争议阻止合入；`triage.md` 只写正文。
+- 重跑批准改为提交时的参数 `--approve-rerun`，理由记入验证日志和阶段索引。摘要里 `rerun_approval` 的取值为 `none` 或 `required`。删除了审批串及其 Markdown 匹配规则。
+- 新设置 `codex_args`、`codex_review_args`（给写代码 / 审查的 Codex 运行加参数，例如指定模型）和 `codex_timeout`（单次运行最长分钟数，超时结束整棵进程树并记为停工 `reason=timeout`）。沙箱参数可在配置文件里用 `CL_CODEX_SANDBOX`、`CL_CODEX_REVIEW_SANDBOX` 覆盖，默认不变。
+- 运行和审查的摘要带 `tokens=`，阶段索引记录每次运行、每次审查的 token 数和审查累计 `review_tokens`。
+- `lock.sh run` 支持 `--timeout <秒>`。
+- `snapshot.sh --prune [<stage>]` 清理已合入阶段的快照引用。
+- SKILL.md 精简到原来的一半左右：计划与验收、合入、恢复、通用经验移到 `skills/workflow/references/`，用到时再读。
+- 提速：脚本互相调用时沿用父进程识别好的项目环境，不再每层重新识别；锁和状态的 Python 实现移到独立的 `lock.py`、`state.py`。
+- 测试默认 4 个并行（`CL_TEST_JOBS`），可指定只跑某几个文件；加入 Windows、macOS、Linux 的 GitHub Actions。
+- 删除与 README 重复的 `INSTALL.md`。
+
 ## 1.3.0
 
 - 审查只拦真问题：每条意见标明触发方式（observed：真实运行或已有证据中出现；reachable：正常使用会遇到）。刻意构造的边角场景放进「已知限制」，不标严重度，不进返修。

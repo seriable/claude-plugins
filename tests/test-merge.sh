@@ -34,11 +34,17 @@ for state in pending included; do
   assert_contains "$(cl lock status)" 'locks=0'
 done
 cl state set first addenda '{"01":"confirmed"}'
-printf '## D-first-01\nStatus: open\n' >"$sd/triage.md"
+assert_contains "$(cl disputes open first codex '重试 次数')" 'dispute=D-first-01 status=open'
 require_failure cl merge-verify codex/first
 assert_contains "$output" 'open'
 assert_contains "$output" 'rerun_approval=none txn=0'
-printf '## D-first-01\nStatus: agreed\n' >"$sd/triage.md"
+assert_contains "$(cl disputes list first --assigned codex)" $'D-first-01\topen\tcodex\t-\t重试 次数'
+assert_contains "$(cl disputes respond first D-first-01 disagree)" 'status=open'
+require_failure cl disputes respond first 1 agree
+assert_contains "$output" '已经回应过'
+assert_contains "$(cl disputes list first --assigned codex)" 'disputes=0 open=1'
+require_failure cl disputes close first 01 user-decided
+assert_contains "$(cl disputes close first 01 user-decided '用户：按主控的办')" 'status=user-decided'
 
 printf 'keep main dirty\n' >dirty.txt
 require_failure cl merge-verify codex/first
@@ -47,8 +53,8 @@ assert_contains "$output" 'blocked=1 rerun_approval=none txn=0'
 rm -f -- dirty.txt
 
 output="$(cl merge-verify codex/first)"
-assert_contains "$output" 'first_failures=3 rerun_failures=0 needs_delta_review=0 merge_differs=0 blocked=0 rerun_approval=missing txn=1'
-approval="$(printf '%s\n' "$output" | grep '^CL_RERUN: approved ')"
+assert_contains "$output" 'first_failures=3 rerun_failures=0 needs_delta_review=0 merge_differs=0 blocked=0 rerun_approval=required txn=1'
+assert_contains "$output" '--approve-rerun'
 assert_eq "$main" "$(git rev-parse HEAD)"
 assert_contains "$(cl lock status)" 'locks=1'
 assert_eq '"merging"' "$(cl state get first phase)"
@@ -56,9 +62,9 @@ require_failure cl merge-verify codex/first
 assert_contains "$output" '当前合入事务由分支 codex/first（阶段 first）持有'
 assert_contains "$output" 'blocked=1 rerun_approval=none txn=1'
 require_failure cl merge-finish commit 'before recorded approval'
-assert_contains "$output" '缺少本次重跑批准'
-printf '\n%s\n' "$approval" >>"$sd/triage.md"
-assert_contains "$(cl merge-verify --resume)" 'first_failures=3 rerun_failures=0 needs_delta_review=0 merge_differs=0 blocked=0 rerun_approval=ok txn=1'
+assert_contains "$output" '--approve-rerun'
+require_failure cl merge-finish commit 'blank approval' codex/first --approve-rerun ' '
+assert_eq "$main" "$(git rev-parse HEAD)"
 assert_eq $'first\nrerun' "$(cat "$TEST_SUITE_MARKERS")"
 # 验证后提交前到达的补充说明仍阻止收尾。
 printf 'late requirements\n' >"$TEST_TMP/late.md"
@@ -67,7 +73,9 @@ require_failure cl merge-finish commit 'must stay pending'
 assert_contains "$output" 'pending'
 assert_contains "$(cl lock status)" 'locks=1'
 cl state set first addenda '{"01":"confirmed","02":"confirmed"}'
-cl merge-finish commit 'first integrated'
+cl merge-finish commit 'first integrated' --approve-rerun '首次 3 个失败是已知的偶发超时，重跑全过'
+assert_contains "$(cl state get first rerun_approvals)" '首次 3 个失败是已知的偶发超时，重跑全过'
+assert_contains "$(cat "$TEST_RUNS/merge-codex-first.log")" '重跑批准 tree='
 assert_eq '"merged"' "$(cl state get first phase)"
 assert_eq "\"$main\"" "$(cl state get first verified_main)"
 merged="$(cl state get first merged_commit | tr -d '"')"
